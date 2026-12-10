@@ -1,0 +1,27 @@
+﻿# API Framework
+fastapi
+uvicorn[standard]
+
+# Data Validation and Configuration
+pydantic
+pydantic-settings
+python-dotenv
+
+# PDF Processing
+PyMuPDF
+
+# Vector Database
+chromadb
+
+# Embeddings
+sentence-transformers
+
+# File Upload
+python-multipart
+
+# Testing
+pytest
+httpx
+
+# Local LLM
+ollama

@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local AI data (do not upload to GitHub)
+data/chroma/
+data/metadata.db
+data/uploads/
+
+# Backup files
+*.bak
