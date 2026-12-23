@@ -3,12 +3,12 @@
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
-from app.services.pdf_extractor import extract_pdf_pages
-from app.services.text_chunker import chunk_pages
 from app.services.embedding_service import (
     generate_embedding,
     generate_embeddings,
 )
+from app.services.pdf_extractor import extract_pdf_pages
+from app.services.text_chunker import chunk_pages
 
 pages = extract_pdf_pages("data/uploads/khmer_test_book.pdf")
 
@@ -43,7 +43,11 @@ for question in questions:
     for index, document_embedding in enumerate(document_embeddings):
         similarity = sum(
             a * b
-            for a, b in zip(query_embedding, document_embedding)
+            for a, b in zip(
+                query_embedding,
+                document_embedding,
+                strict=True,
+            )
         )
 
         scores.append({

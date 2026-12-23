@@ -1,7 +1,8 @@
 ﻿from ollama import chat
 
+from app.core.config import get_settings
 
-MODEL_NAME = "qwen3:1.7b"
+MODEL_NAME = get_settings().llm_model_name
 
 
 def generate_response(
@@ -33,4 +34,9 @@ def generate_response(
         messages=messages,
     )
 
-    return response.message.content.strip()
+    answer = response.message.content.strip()
+
+    if not answer:
+        raise RuntimeError("LLM returned an empty response.")
+
+    return answer

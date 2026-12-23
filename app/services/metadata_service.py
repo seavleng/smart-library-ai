@@ -142,3 +142,51 @@ def delete_document_metadata(
 
     finally:
         connection.close()
+
+
+def restore_document_metadata(metadata: dict) -> None:
+    """
+    Restore document metadata in SQLite, preserving the original timestamp.
+    """
+
+    connection = get_database_connection()
+
+    try:
+        connection.execute(
+            """
+            INSERT INTO documents (
+                collection_id,
+                document_id,
+                filename,
+                file_size,
+                total_pages,
+                total_chunks,
+                status,
+                created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(collection_id, document_id)
+            DO UPDATE SET
+                filename = excluded.filename,
+                file_size = excluded.file_size,
+                total_pages = excluded.total_pages,
+                total_chunks = excluded.total_chunks,
+                status = excluded.status,
+                created_at = excluded.created_at
+            """,
+            (
+                metadata["collection_id"],
+                metadata["document_id"],
+                metadata["filename"],
+                metadata["file_size"],
+                metadata["total_pages"],
+                metadata["total_chunks"],
+                metadata["status"],
+                metadata["created_at"],
+            ),
+        )
+
+        connection.commit()
+
+    finally:
+        connection.close()

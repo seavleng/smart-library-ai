@@ -5,7 +5,6 @@ from pydantic import BaseModel, Field
 
 from app.services.rag_service import ask_question
 
-
 logger = logging.getLogger(__name__)
 
 router = APIRouter(

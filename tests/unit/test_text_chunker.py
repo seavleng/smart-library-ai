@@ -1,9 +1,9 @@
 ﻿import pytest
 
 from app.services.text_chunker import (
-    split_into_sentences,
-    chunk_text,
     chunk_pages,
+    chunk_text,
+    split_into_sentences,
 )
 
 

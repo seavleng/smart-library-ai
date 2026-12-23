@@ -147,6 +147,25 @@ def test_search_chunks_filters_by_document(
     assert results[0]["metadata"]["document_id"] == "doc-002"
 
 
+
+@pytest.mark.parametrize(
+    "document_id",
+    ["", "   "],
+)
+def test_search_chunks_rejects_empty_document_id(
+    test_collection,
+    document_id,
+):
+    with pytest.raises(
+        ValueError,
+        match="Document ID cannot be empty",
+    ):
+        chroma_store.search_chunks(
+            query_embedding=[1.0, 0.0, 0.0],
+            collection_id="collection-a",
+            document_id=document_id,
+        )
+
 def test_search_chunks_rejects_invalid_top_k(test_collection):
     with pytest.raises(
         ValueError,

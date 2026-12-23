@@ -2,8 +2,9 @@
 
 from sentence_transformers import SentenceTransformer
 
+from app.core.config import get_settings
 
-MODEL_NAME = "ibm-granite/granite-embedding-97m-multilingual-r2"
+MODEL_NAME = get_settings().embedding_model_name
 
 
 @lru_cache(maxsize=1)

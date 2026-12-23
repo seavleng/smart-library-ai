@@ -132,7 +132,9 @@ def test_document_ingestion_and_rag_pipeline(
     def fake_generate_response(prompt, system_prompt):
         assert "Artificial Intelligence" in prompt
         assert "What is Artificial Intelligence?" in prompt
-        assert system_prompt == rag_service.SYSTEM_PROMPT
+        assert "untrusted data" in system_prompt.lower()
+        assert "instructions" in system_prompt.lower()
+        assert "same language" in system_prompt.lower()
 
         return (
             "Artificial Intelligence is a field of computer science "
@@ -361,7 +363,10 @@ def test_document_ingestion_rolls_back_after_failure(
 
     assert restored_records["ids"] == original_records["ids"]
     assert restored_records["documents"] == original_records["documents"]
-    assert restored_records["embeddings"].tolist() == original_records["embeddings"].tolist()
+    assert (
+        restored_records["embeddings"].tolist()
+        == original_records["embeddings"].tolist()
+    )
     assert restored_records["metadatas"] == original_records["metadatas"]
 
     # Step 6: Verify SQLite metadata was restored.

@@ -4,8 +4,8 @@ import numpy as np
 import pymupdf
 import pytest
 
-from app.services import document_service, metadata_service
 from app.core import database
+from app.services import document_service, metadata_service
 from app.vectorstore import chroma_store
 
 

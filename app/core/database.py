@@ -1,11 +1,9 @@
 ﻿import sqlite3
-from pathlib import Path
 
+from app.core.config import get_settings
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-DATABASE_DIR = PROJECT_ROOT / "data"
-DATABASE_PATH = DATABASE_DIR / "metadata.db"
+DATABASE_PATH = get_settings().database_path
+DATABASE_DIR = DATABASE_PATH.parent
 
 
 def get_database_connection():

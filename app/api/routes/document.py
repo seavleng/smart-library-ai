@@ -4,15 +4,20 @@ from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 
+from app.core.config import get_settings
 from app.services.document_service import ingest_document
 from app.services.metadata_service import (
     delete_document_metadata,
     get_document,
     list_documents,
+    restore_document_metadata,
 )
 from app.services.pdf_exceptions import InvalidPDFError
 from app.vectorstore.chroma_store import delete_document as delete_document_chunks
-
+from app.vectorstore.chroma_store import (
+    get_chroma_collection,
+    restore_document_chunks,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -22,10 +27,9 @@ router = APIRouter(
     tags=["Documents"],
 )
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-UPLOAD_DIR = PROJECT_ROOT / "data" / "uploads"
+UPLOAD_DIR = get_settings().upload_dir
 
-MAX_FILE_SIZE = 50 * 1024 * 1024
+MAX_FILE_SIZE = get_settings().max_file_size
 
 
 @router.get("")
@@ -205,7 +209,7 @@ def remove_document(
 ):
     """
     Delete document chunks from ChromaDB
-    and metadata from SQLite.
+    and metadata from SQLite with rollback support.
     """
 
     if not collection_id.strip():
@@ -232,15 +236,68 @@ def remove_document(
                 detail="Document not found.",
             )
 
-        delete_document_chunks(
-            collection_id=collection_id,
-            document_id=document_id,
+        collection = get_chroma_collection()
+
+        previous_records = collection.get(
+            where={
+                "$and": [
+                    {"collection_id": collection_id},
+                    {"document_id": document_id},
+                ]
+            },
+            include=[
+                "documents",
+                "embeddings",
+                "metadatas",
+            ],
         )
 
-        delete_document_metadata(
-            collection_id=collection_id,
-            document_id=document_id,
-        )
+        try:
+            delete_document_chunks(
+                collection_id=collection_id,
+                document_id=document_id,
+            )
+
+            delete_document_metadata(
+                collection_id=collection_id,
+                document_id=document_id,
+            )
+
+        except Exception as deletion_error:
+            rollback_errors = []
+
+            try:
+                restore_document_chunks(
+                    collection_id=collection_id,
+                    document_id=document_id,
+                    previous_records=previous_records,
+                )
+            except Exception as rollback_error:
+                rollback_errors.append(("ChromaDB", rollback_error))
+
+            try:
+                restore_document_metadata(document)
+            except Exception as rollback_error:
+                rollback_errors.append(("SQLite", rollback_error))
+
+            if rollback_errors:
+                failed_stores = ", ".join(
+                    store for store, _ in rollback_errors
+                )
+
+                error = RuntimeError(
+                    "Document deletion failed and rollback failed for: "
+                    f"{failed_stores}. Manual recovery may be required."
+                )
+
+                for store, rollback_error in rollback_errors:
+                    error.add_note(
+                        f"{store} rollback error: {rollback_error}"
+                    )
+
+                raise error from deletion_error
+
+            raise
 
         return {
             "message": "Document deleted successfully.",

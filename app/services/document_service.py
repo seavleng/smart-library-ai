@@ -1,12 +1,13 @@
-﻿from app.services.pdf_extractor import extract_pdf_pages
-from app.services.pdf_exceptions import InvalidPDFError
-from app.services.text_chunker import chunk_pages
 from app.services.embedding_service import generate_embeddings
 from app.services.metadata_service import (
     delete_document_metadata,
     get_document,
+    restore_document_metadata,
     save_document,
 )
+from app.services.pdf_exceptions import InvalidPDFError
+from app.services.pdf_extractor import extract_pdf_pages
+from app.services.text_chunker import chunk_pages
 from app.vectorstore.chroma_store import (
     add_chunks,
     get_chroma_collection,
@@ -125,6 +126,8 @@ def ingest_document(
             )
 
     except Exception as original_error:
+        rollback_errors = []
+
         # Step 7: Restore previous ChromaDB records.
         try:
             restore_document_chunks(
@@ -133,12 +136,11 @@ def ingest_document(
                 previous_records=previous_records,
             )
         except Exception as rollback_error:
-            raise RuntimeError(
-                "Ingestion failed and ChromaDB rollback also failed. "
-                "Manual recovery may be required."
-            ) from rollback_error
+            rollback_errors.append(
+                ("ChromaDB", rollback_error)
+            )
 
-        # Step 8: Restore previous SQLite metadata.
+        # Step 8: Restore previous SQLite metadata independently.
         try:
             if previous_metadata is None:
                 delete_document_metadata(
@@ -146,22 +148,31 @@ def ingest_document(
                     document_id=document_id,
                 )
             else:
-                save_document(
-                    collection_id=collection_id,
-                    document_id=document_id,
-                    filename=previous_metadata["filename"],
-                    file_size=previous_metadata["file_size"],
-                    total_pages=previous_metadata["total_pages"],
-                    total_chunks=previous_metadata["total_chunks"],
-                    status=previous_metadata["status"],
-                )
+                restore_document_metadata(previous_metadata)
         except Exception as rollback_error:
-            raise RuntimeError(
-                "ChromaDB was restored, but SQLite metadata rollback failed. "
-                "Manual recovery may be required."
-            ) from rollback_error
+            rollback_errors.append(
+                ("SQLite", rollback_error)
+            )
 
-        raise original_error
+        if rollback_errors:
+            failed_stores = ", ".join(
+                store_name
+                for store_name, _ in rollback_errors
+            )
+
+            recovery_error = RuntimeError(
+                "Ingestion failed and rollback failed for: "
+                f"{failed_stores}. Manual recovery may be required."
+            )
+
+            for store_name, rollback_error in rollback_errors:
+                recovery_error.add_note(
+                    f"{store_name} rollback error: {rollback_error!r}"
+                )
+
+            raise recovery_error from original_error
+
+        raise
 
     # Step 9: Return ingestion information.
     return {
@@ -175,4 +186,3 @@ def ingest_document(
         "deleted_old_chunks": len(stale_ids),
         "status": "success",
     }
-

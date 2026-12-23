@@ -91,6 +91,22 @@ def test_generate_response_strips_whitespace(monkeypatch):
     assert result == "AI answer."
 
 
+
+@pytest.mark.parametrize("response_content", ["", "   ", "\n"])
+def test_generate_response_rejects_empty_response(
+    monkeypatch,
+    response_content,
+):
+    def fake_chat(model, messages):
+        return SimpleNamespace(
+            message=SimpleNamespace(content=response_content)
+        )
+
+    monkeypatch.setattr(llm_service, "chat", fake_chat)
+
+    with pytest.raises(RuntimeError, match="LLM returned an empty response"):
+        llm_service.generate_response("What is AI?")
+
 def test_generate_response_rejects_empty_prompt():
     with pytest.raises(ValueError, match="Prompt cannot be empty"):
         llm_service.generate_response("")

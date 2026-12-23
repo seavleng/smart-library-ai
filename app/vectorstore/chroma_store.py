@@ -1,11 +1,10 @@
 ﻿from functools import lru_cache
-from pathlib import Path
 
 import chromadb
 
+from app.core.config import get_settings
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-CHROMA_PATH = PROJECT_ROOT / "data" / "chroma"
+CHROMA_PATH = get_settings().chroma_path
 
 COLLECTION_NAME = "smart_library_chunks"
 
@@ -90,6 +89,9 @@ def search_chunks(
 
     if top_k <= 0:
         raise ValueError("top_k must be greater than 0.")
+
+    if document_id is not None and not document_id.strip():
+        raise ValueError("Document ID cannot be empty.")
 
     collection = get_chroma_collection()
 
@@ -212,39 +214,66 @@ def delete_document(
         }
     )
 
+
 def restore_document_chunks(
     collection_id: str,
     document_id: str,
     previous_records: dict,
 ) -> None:
     """
-    Restore a document's previous ChromaDB records.
+    Restore a document's previous ChromaDB records safely.
 
-    Delete the current records and restore the previous
-    documents, embeddings, and metadata.
+    Restore previous records before deleting records that
+    were not part of the original backup.
     """
 
     collection = get_chroma_collection()
 
-    # Step 1: Remove the current records.
-    collection.delete(
+    previous_ids = previous_records["ids"]
+    previous_documents = previous_records["documents"]
+    previous_embeddings = previous_records["embeddings"]
+    previous_metadatas = previous_records["metadatas"]
+
+    record_lengths = [
+        len(previous_ids),
+        len(previous_documents),
+        len(previous_embeddings),
+        len(previous_metadatas),
+    ]
+
+    if len(set(record_lengths)) != 1:
+        raise ValueError(
+            "Previous ChromaDB records contain inconsistent data."
+        )
+
+    # Step 1: Restore previous records before deleting anything.
+    if previous_ids:
+        collection.upsert(
+            ids=previous_ids,
+            documents=previous_documents,
+            embeddings=previous_embeddings,
+            metadatas=previous_metadatas,
+        )
+
+    # Step 2: Find current records that were not in the backup.
+    current_records = collection.get(
         where={
             "$and": [
                 {"collection_id": collection_id},
                 {"document_id": document_id},
             ]
-        }
+        },
+        include=[],
     )
 
-    # Step 2: Restore previous records if they existed.
-    previous_ids = previous_records["ids"]
+    previous_id_set = set(previous_ids)
 
-    if not previous_ids:
-        return
+    stale_ids = [
+        record_id
+        for record_id in current_records["ids"]
+        if record_id not in previous_id_set
+    ]
 
-    collection.upsert(
-        ids=previous_ids,
-        documents=previous_records["documents"],
-        embeddings=previous_records["embeddings"],
-        metadatas=previous_records["metadatas"],
-    )
+    # Step 3: Delete only records that were not in the backup.
+    if stale_ids:
+        collection.delete(ids=stale_ids)
